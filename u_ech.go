@@ -1,6 +1,7 @@
 package tls
 
 import (
+	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"sync"
 
 	"github.com/sardanioss/utls/dicttls"
-	"github.com/sardanioss/utls/internal/hpke"
 	"golang.org/x/crypto/cryptobyte"
 )
 
@@ -109,22 +109,15 @@ func (g *GREASEEncryptedClientHelloExtension) init() error {
 		}
 
 		if len(g.EncapsulatedKey) == 0 {
-			kem := uint16(defaultHpkeKem)
-
-			echPK, err := hpke.ParseHPKEPublicKey(uint16(kem), dummyX25519PublicKey)
+			// A GREASE extension has no recipient, so only the public key is
+			// needed: no secret is computed with it, as in BoringSSL's
+			// setup_ech_grease.
+			key, err := ecdh.X25519().GenerateKey(rand.Reader)
 			if err != nil {
-				initErr = fmt.Errorf("tls: grease ech: failed to parse dummy public key: %w", err)
+				initErr = fmt.Errorf("tls: grease ech: failed to generate encapsulated key: %w", err)
 				return
 			}
-			suite := echCipher{
-				KDFID:  defaultHpkeKdf,
-				AEADID: defaultHpkeAead,
-			}
-			g.EncapsulatedKey, _, err = hpke.SetupSender(kem, suite.KDFID, suite.AEADID, echPK, []byte{})
-			if err != nil {
-				initErr = fmt.Errorf("tls: grease ech: failed to setup encapsulated key: %w", err)
-				return
-			}
+			g.EncapsulatedKey = key.PublicKey().Bytes()
 		}
 
 		if len(g.payload) == 0 {
