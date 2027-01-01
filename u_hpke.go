@@ -15,13 +15,7 @@ type HPKESymmetricCipherSuite struct {
 }
 
 const defaultHpkeKdf = hpke.KDF_HKDF_SHA256
-const defaultHpkeKem = hpke.DHKEM_X25519_HKDF_SHA256
 const defaultHpkeAead = hpke.AEAD_AES_128_GCM
-
-var dummyX25519PublicKey = []byte{
-	143, 38, 37, 36, 12, 6, 229, 30, 140, 27, 167, 73, 26, 100, 203, 107, 216,
-	81, 163, 222, 52, 211, 54, 210, 46, 37, 78, 216, 157, 97, 241, 244,
-}
 
 // cipherLen returns the length of a ciphertext corresponding to a message of
 // length mLen.
