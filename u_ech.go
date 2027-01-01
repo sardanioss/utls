@@ -48,9 +48,16 @@ type GREASEEncryptedClientHelloExtension struct {
 	cipherSuite           HPKESymmetricCipherSuite // randomly picked from CandidateCipherSuites or generated if empty
 	CandidateConfigIds    []uint8
 	configId              uint8    // randomly picked from CandidateConfigIds or generated if empty
-	EncapsulatedKey       []byte   // if empty, will generate random bytes
+	EncapsulatedKey       []byte   // if empty, will generate an X25519 public key, or random bytes if RandomEncapsulatedKey is set
 	CandidatePayloadLens  []uint16 // Pre-encryption. If 0, will pick 128(+16=144)
 	payload               []byte   // payload should be calculated ONCE and stored here, HRR will reuse this
+
+	// RandomEncapsulatedKey fills an empty EncapsulatedKey with 32 random bytes
+	// instead of a generated X25519 public key, as Firefox does
+	// (tls13_MaybeGreaseEch in NSS). The two can be told apart: the top bit of
+	// the last byte is always clear in a generated key, and set half of the time
+	// in random bytes. Chrome sends a generated key.
+	RandomEncapsulatedKey bool
 
 	initOnce sync.Once
 
@@ -106,6 +113,15 @@ func (g *GREASEEncryptedClientHelloExtension) init() error {
 				g.CandidateCipherSuites[rndIndex.Int64()].AeadId,
 			}
 			// aead = hpke.AEAD(g.cipherSuite.AeadId)
+		}
+
+		if g.RandomEncapsulatedKey && len(g.EncapsulatedKey) == 0 {
+			key := make([]byte, 32) // the length of an X25519 public key
+			if _, err := rand.Read(key); err != nil {
+				initErr = fmt.Errorf("tls: grease ech: failed to generate random encapsulated key: %w", err)
+				return
+			}
+			g.EncapsulatedKey = key
 		}
 
 		if len(g.EncapsulatedKey) == 0 {
